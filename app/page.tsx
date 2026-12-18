@@ -152,6 +152,7 @@ export default function Home() {
                 locations={filtered}
                 allLocations={locations}
                 selectedLocation={selectedLocation}
+                isMobile={false}
                 directionsOpen={directionsOpen}
                 origin={origin}
                 destination={destination}
@@ -207,6 +208,7 @@ export default function Home() {
               locations={filtered}
               allLocations={locations}
               selectedLocation={mobileTab === "map" ? selectedLocation : null}
+              isMobile={true}
               directionsOpen={directionsOpen}
               origin={origin}
               destination={destination}
@@ -248,8 +250,8 @@ export default function Home() {
             )}
           </div>
 
-          {/* Bottom sheet — map tab only */}
-          {mobileTab === "map" && (
+          {/* Bottom sheet — map tab only, hidden during active Directions */}
+          {mobileTab === "map" && !directionsOpen && (
             <div className={`${s.bottomSheet} ${sheetState === "open" ? s.bottomSheetOpen : ""}`}>
               <div
                 className={s.sheetHandle}
@@ -258,8 +260,8 @@ export default function Home() {
                 <div className={s.sheetHandleBar} />
                 <span className={s.sheetHandleLabel}>
                   {sheetState === "peek"
-                    ? `${filtered.length} locations • tap to expand`
-                    : "Locations"}
+                    ? `🔍 ${filtered.length} locations • tap to search & browse`
+                    : "Locations • tap to collapse"}
                 </span>
               </div>
               <div className={s.sheetContent}>

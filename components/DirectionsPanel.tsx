@@ -255,6 +255,7 @@ function PlacePicker({
 }
 
 export default function DirectionsPanel({
+  isMobile = false,
   locations,
   origin,
   destination,
@@ -262,6 +263,8 @@ export default function DirectionsPanel({
   remainingDistanceMeters,
   remainingDurationSeconds,
   isLiveTracking,
+  isLocatingGps,
+  gpsError,
   isRerouting,
   arrived,
   loading,
@@ -274,6 +277,7 @@ export default function DirectionsPanel({
   onClearRoute,
   onClose,
 }: {
+  isMobile?: boolean;
   locations: Location[];
   origin: RoutePoint | null;
   destination: RoutePoint | null;
@@ -281,6 +285,8 @@ export default function DirectionsPanel({
   remainingDistanceMeters: number;
   remainingDurationSeconds: number;
   isLiveTracking: boolean;
+  isLocatingGps: boolean;
+  gpsError: string | null;
   isRerouting: boolean;
   arrived: boolean;
   loading: boolean;
@@ -293,7 +299,7 @@ export default function DirectionsPanel({
   onClearRoute: () => void;
   onClose: () => void;
 }) {
-  const [stepsExpanded, setStepsExpanded] = useState(true);
+  const [stepsExpanded, setStepsExpanded] = useState(!isMobile);
 
   const displayDistance =
     route && (origin?.isUserLocation || isLiveTracking)
@@ -313,18 +319,12 @@ export default function DirectionsPanel({
         ? Math.max(1, Math.ceil(displayDistance / 80))
         : 0;
 
-  return (
+  const inputContent = (
     <div
       style={{
-        background: "var(--cn-surface-white)",
-        border: "1px solid var(--cn-outline-variant)",
-        borderRadius: "var(--cn-radius-md)",
-        boxShadow: "0 8px 28px rgba(0,0,0,0.14)",
-        padding: "12px 14px",
-        fontFamily: "var(--cn-font)",
         display: "flex",
         flexDirection: "column",
-        gap: 10,
+        gap: isMobile ? 8 : 10,
       }}
     >
       {/* Header */}
@@ -506,7 +506,51 @@ export default function DirectionsPanel({
         </button>
       )}
 
-      {/* Status banners */}
+      {/* GPS locating / error banners */}
+      {isLocatingGps && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            fontSize: 12,
+            fontWeight: 600,
+            color: "var(--cn-primary)",
+            padding: "2px 2px",
+          }}
+        >
+          <LocateFixed size={13} />
+          <span>Getting your current location...</span>
+        </div>
+      )}
+
+      {gpsError && (
+        <div
+          style={{
+            fontSize: 12,
+            color: "#b91c1c",
+            background: "#fef2f2",
+            border: "1px solid #fecaca",
+            borderRadius: "var(--cn-radius-sm)",
+            padding: "8px 10px",
+          }}
+        >
+          {gpsError}
+        </div>
+      )}
+    </div>
+  );
+
+  const hasSummarySection = Boolean(loading || isRerouting || arrived || error || route);
+
+  const summaryContent = hasSummarySection && (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+      }}
+    >
       {(loading || isRerouting) && (
         <div
           style={{
@@ -516,7 +560,7 @@ export default function DirectionsPanel({
             fontSize: 12,
             fontWeight: 600,
             color: "var(--cn-primary)",
-            padding: "4px 2px",
+            padding: "2px",
           }}
         >
           <RefreshCw size={13} />
@@ -555,17 +599,8 @@ export default function DirectionsPanel({
         </div>
       )}
 
-      {/* Route summary & turn-by-turn steps */}
       {!loading && !error && route && (
-        <div
-          style={{
-            borderTop: "1px solid var(--cn-surface-high)",
-            paddingTop: 8,
-            display: "flex",
-            flexDirection: "column",
-            gap: 8,
-          }}
-        >
+        <>
           <div
             style={{
               display: "flex",
@@ -628,7 +663,7 @@ export default function DirectionsPanel({
           {stepsExpanded && route.steps.length > 0 && (
             <ol
               style={{
-                maxHeight: 160,
+                maxHeight: isMobile ? 140 : 160,
                 overflowY: "auto",
                 margin: 0,
                 paddingLeft: 18,
@@ -661,6 +696,86 @@ export default function DirectionsPanel({
               ))}
             </ol>
           )}
+        </>
+      )}
+    </div>
+  );
+
+  // Mobile: split into top From/To bar and bottom route summary above the tab bar
+  if (isMobile) {
+    return (
+      <>
+        <div
+          style={{
+            position: "absolute",
+            top: 52,
+            left: 10,
+            right: 10,
+            zIndex: 1050,
+            background: "var(--cn-surface-white)",
+            border: "1px solid var(--cn-outline-variant)",
+            borderRadius: "var(--cn-radius-md)",
+            boxShadow: "0 8px 28px rgba(0,0,0,0.14)",
+            padding: "10px 12px",
+            fontFamily: "var(--cn-font)",
+          }}
+        >
+          {inputContent}
+        </div>
+
+        {summaryContent && (
+          <div
+            style={{
+              position: "absolute",
+              bottom: "calc(70px + env(safe-area-inset-bottom, 0px))",
+              left: 10,
+              right: 10,
+              zIndex: 1050,
+              background: "var(--cn-surface-white)",
+              border: "1px solid var(--cn-outline-variant)",
+              borderRadius: "var(--cn-radius-md)",
+              boxShadow: "0 6px 24px rgba(0,0,0,0.16)",
+              padding: "10px 12px",
+              fontFamily: "var(--cn-font)",
+            }}
+          >
+            {summaryContent}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  // Desktop: single unified card under zoom controls
+  return (
+    <div
+      style={{
+        position: "absolute",
+        top: 56,
+        left: 50,
+        right: 12,
+        maxWidth: 340,
+        zIndex: 1050,
+        background: "var(--cn-surface-white)",
+        border: "1px solid var(--cn-outline-variant)",
+        borderRadius: "var(--cn-radius-md)",
+        boxShadow: "0 8px 28px rgba(0,0,0,0.14)",
+        padding: "12px 14px",
+        fontFamily: "var(--cn-font)",
+        display: "flex",
+        flexDirection: "column",
+        gap: 10,
+      }}
+    >
+      {inputContent}
+      {summaryContent && (
+        <div
+          style={{
+            borderTop: "1px solid var(--cn-surface-high)",
+            paddingTop: 8,
+          }}
+        >
+          {summaryContent}
         </div>
       )}
     </div>

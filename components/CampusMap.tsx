@@ -208,6 +208,7 @@ export default function CampusMap({
   locations,
   allLocations,
   selectedLocation,
+  isMobile = false,
   directionsOpen,
   origin,
   destination,
@@ -223,6 +224,7 @@ export default function CampusMap({
   locations: Location[];
   allLocations: Location[];
   selectedLocation: Location | null;
+  isMobile?: boolean;
   directionsOpen: boolean;
   origin: RoutePoint | null;
   destination: RoutePoint | null;
@@ -242,19 +244,24 @@ export default function CampusMap({
 
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
   const [isTracking, setIsTracking] = useState(false);
+  const [isLocatingGps, setIsLocatingGps] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
   const [followUser, setFollowUser] = useState(false);
 
-  // Quick-route snapshot of user coordinates when routing to selectedLocation without explicit origin
   const [quickOriginCoords, setQuickOriginCoords] = useState<[number, number] | null>(null);
 
   const [activePopupId, setActivePopupId] = useState<number | null>(null);
   const [mapTypeId, setMapTypeId] = useState<"roadmap" | "hybrid">("roadmap");
 
   const watchIdRef = useRef<number | null>(null);
-  const pendingGpsFillRef = useRef<"origin" | "destination" | "quick" | null>(null);
+  const usingLowAccuracyRef = useRef<boolean>(false);
+  const pendingFillTargetsRef = useRef<{
+    origin?: boolean;
+    destination?: boolean;
+    quick?: boolean;
+  }>({});
   const lastRerouteAtRef = useRef<number>(0);
 
-  // Latest state refs for geolocation watchPosition callback
   const routeRef = useRef<RouteResult | null>(null);
   const originRef = useRef<RoutePoint | null>(origin);
   const destinationRef = useRef<RoutePoint | null>(destination);
@@ -277,7 +284,10 @@ export default function CampusMap({
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
     }
+    usingLowAccuracyRef.current = false;
+    pendingFillTargetsRef.current = {};
     setIsTracking(false);
+    setIsLocatingGps(false);
     setFollowUser(false);
   }, []);
 
@@ -296,31 +306,35 @@ export default function CampusMap({
         pos.coords.longitude,
       ];
       setUserLocation(coords);
+      setIsLocatingGps(false);
+      setGpsError(null);
 
-      const pending = pendingGpsFillRef.current;
-      if (pending === "origin") {
-        pendingGpsFillRef.current = null;
-        onSetOrigin({
-          label: "My Location",
-          lat: coords[0],
-          lng: coords[1],
-          isUserLocation: true,
-        });
-        return;
-      }
-      if (pending === "destination") {
-        pendingGpsFillRef.current = null;
-        onSetDestination({
-          label: "My Location",
-          lat: coords[0],
-          lng: coords[1],
-          isUserLocation: true,
-        });
-        return;
-      }
-      if (pending === "quick") {
-        pendingGpsFillRef.current = null;
-        setQuickOriginCoords(coords);
+      const pending = pendingFillTargetsRef.current;
+      if (pending.origin || pending.destination || pending.quick) {
+        const shouldFillOrigin = pending.origin;
+        const shouldFillDest = pending.destination;
+        const shouldFillQuick = pending.quick;
+        pendingFillTargetsRef.current = {};
+
+        if (shouldFillOrigin) {
+          onSetOrigin({
+            label: "My Location",
+            lat: coords[0],
+            lng: coords[1],
+            isUserLocation: true,
+          });
+        }
+        if (shouldFillDest) {
+          onSetDestination({
+            label: "My Location",
+            lat: coords[0],
+            lng: coords[1],
+            isUserLocation: true,
+          });
+        }
+        if (shouldFillQuick) {
+          setQuickOriginCoords(coords);
+        }
         return;
       }
 
@@ -330,8 +344,8 @@ export default function CampusMap({
       const curSelected = selectedLocationRef.current;
       const now = Date.now();
 
-      // Reroute if destination itself is My Location and user walked > threshold
-      if (curDest?.isUserLocation && curOrigin) {
+      // Reroute if destination itself is My Location and user moved > threshold
+      if (curDest?.isUserLocation && curOrigin && !curOrigin.isUserLocation) {
         const moved = haversineMeters(
           { lat: coords[0], lng: coords[1] },
           { lat: curDest.lat, lng: curDest.lng }
@@ -402,20 +416,63 @@ export default function CampusMap({
     [onSetDestination, onSetOrigin]
   );
 
+  const startWatch = useCallback(
+    (initialHighAccuracy: boolean) => {
+      const beginWatch = (highAccuracy: boolean) => {
+        if (!navigator.geolocation) return;
+
+        if (watchIdRef.current !== null) {
+          navigator.geolocation.clearWatch(watchIdRef.current);
+        }
+
+        usingLowAccuracyRef.current = !highAccuracy;
+        watchIdRef.current = navigator.geolocation.watchPosition(
+          handlePositionUpdate,
+          (err) => {
+            if (err.code === err.PERMISSION_DENIED) {
+              setGpsError("Location permission denied. Please allow location access.");
+              stopTracking();
+              return;
+            }
+
+            // On desktop/indoor browsers, high-accuracy GPS often times out or is unavailable:
+            // fall back to network/Wi-Fi geolocation automatically.
+            if (highAccuracy && !usingLowAccuracyRef.current) {
+              beginWatch(false);
+              return;
+            }
+
+            setIsLocatingGps(false);
+            if (err.code === err.POSITION_UNAVAILABLE) {
+              setGpsError("Unable to detect location. Please turn on device location.");
+            } else if (err.code === err.TIMEOUT) {
+              setGpsError("Location request timed out. Try again or check browser location settings.");
+            } else {
+              setGpsError("Unable to get current location.");
+            }
+          },
+          highAccuracy
+            ? { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 }
+            : { enableHighAccuracy: false, timeout: 20000, maximumAge: 30000 }
+        );
+      };
+
+      beginWatch(initialHighAccuracy);
+    },
+    [handlePositionUpdate, stopTracking]
+  );
+
   const startLiveLocation = useCallback(
     (fillTarget: "origin" | "destination" | "quick" | null = null) => {
       if (!navigator.geolocation) {
-        alert("Geolocation is not supported.");
+        setGpsError("Geolocation is not supported by this browser.");
         return;
       }
 
-      if (fillTarget) {
-        pendingGpsFillRef.current = fillTarget;
-      }
+      setGpsError(null);
+      setFollowUser(true);
 
-      // If we already have a position and watchPosition is active, apply immediately
-      if (userLocation && fillTarget) {
-        pendingGpsFillRef.current = null;
+      if (userLocation) {
         if (fillTarget === "origin") {
           onSetOrigin({
             label: "My Location",
@@ -433,34 +490,34 @@ export default function CampusMap({
         } else if (fillTarget === "quick") {
           setQuickOriginCoords(userLocation);
         }
+      } else {
+        if (fillTarget) {
+          pendingFillTargetsRef.current[fillTarget] = true;
+        }
+        setIsLocatingGps(true);
+
+        // Fast network/Wi-Fi initial fix so desktop/laptop browsers respond immediately
+        navigator.geolocation.getCurrentPosition(
+          handlePositionUpdate,
+          () => {
+            // High/low accuracy watchPosition handles errors and fallback
+          },
+          { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+        );
       }
 
-      setFollowUser(true);
-
-      if (watchIdRef.current !== null) return;
-
-      setIsTracking(true);
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        handlePositionUpdate,
-        (err) => {
-          switch (err.code) {
-            case err.PERMISSION_DENIED:
-              alert("Please allow location permission.");
-              stopTracking();
-              break;
-            case err.POSITION_UNAVAILABLE:
-              alert("Please turn ON GPS/Location.");
-              break;
-            case err.TIMEOUT:
-              break;
-            default:
-              alert("Unable to get location.");
-          }
-        },
-        { enableHighAccuracy: true, timeout: 30000, maximumAge: 2000 }
-      );
+      if (watchIdRef.current === null) {
+        setIsTracking(true);
+        startWatch(true);
+      }
     },
-    [handlePositionUpdate, onSetDestination, onSetOrigin, stopTracking, userLocation]
+    [
+      handlePositionUpdate,
+      onSetDestination,
+      onSetOrigin,
+      startWatch,
+      userLocation,
+    ]
   );
 
   const effectiveStart = useMemo<[number, number] | null>(() => {
@@ -581,12 +638,12 @@ export default function CampusMap({
         style={{
           position: "absolute",
           top: 10,
-          right: 12,
+          right: isMobile ? 10 : 12,
           zIndex: 1000,
           display: "flex",
           alignItems: "center",
-          gap: 6,
-          flexWrap: "wrap",
+          gap: isMobile ? 5 : 6,
+          flexWrap: isMobile ? "nowrap" : "wrap",
           justifyContent: "flex-end",
         }}
       >
@@ -594,7 +651,7 @@ export default function CampusMap({
           type="button"
           onClick={onToggleDirections}
           style={{
-            padding: "8px 12px",
+            padding: isMobile ? "7px 10px" : "8px 12px",
             background: directionsOpen
               ? "var(--cn-primary)"
               : "var(--cn-surface-white)",
@@ -606,36 +663,43 @@ export default function CampusMap({
               : "1px solid var(--cn-outline-variant)",
             borderRadius: "var(--cn-radius)",
             fontFamily: "var(--cn-font)",
-            fontSize: 13,
+            fontSize: isMobile ? 12 : 13,
             fontWeight: 600,
             cursor: "pointer",
             boxShadow: "0 2px 8px rgba(0,0,0,0.14)",
             whiteSpace: "nowrap",
           }}
         >
-          🧭 Directions
+          {isMobile ? "🧭 Route" : "🧭 Directions"}
         </button>
 
         <button
           type="button"
+          title={mapTypeId === "roadmap" ? "Satellite view" : "Map view"}
           onClick={() =>
             setMapTypeId((prev) => (prev === "roadmap" ? "hybrid" : "roadmap"))
           }
           style={{
-            padding: "8px 12px",
+            padding: isMobile ? "7px 9px" : "8px 12px",
             background: "var(--cn-surface-white)",
             color: "var(--cn-on-surface)",
             border: "1px solid var(--cn-outline-variant)",
             borderRadius: "var(--cn-radius)",
             fontFamily: "var(--cn-font)",
-            fontSize: 13,
+            fontSize: isMobile ? 12 : 13,
             fontWeight: 600,
             cursor: "pointer",
             boxShadow: "0 2px 8px rgba(0,0,0,0.14)",
             whiteSpace: "nowrap",
           }}
         >
-          {mapTypeId === "roadmap" ? "🛰 Satellite" : "🗺 Map"}
+          {isMobile
+            ? mapTypeId === "roadmap"
+              ? "🛰"
+              : "🗺"
+            : mapTypeId === "roadmap"
+              ? "🛰 Satellite"
+              : "🗺 Map"}
         </button>
 
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
@@ -653,21 +717,29 @@ export default function CampusMap({
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 6,
-              padding: "8px 12px",
+              gap: 5,
+              padding: isMobile ? "7px 10px" : "8px 12px",
               background: isTracking ? "#15803d" : "var(--cn-primary)",
               color: "var(--cn-on-primary)",
               border: "none",
               borderRadius: "var(--cn-radius)",
               fontFamily: "var(--cn-font)",
-              fontSize: 13,
+              fontSize: isMobile ? 12 : 13,
               fontWeight: 600,
               cursor: "pointer",
               boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
               whiteSpace: "nowrap",
             }}
           >
-            {isTracking ? "🟢 Live GPS" : "📍 My Location"}
+            {isLocatingGps
+              ? "⏳"
+              : isTracking
+                ? isMobile
+                  ? "🟢 Live"
+                  : "🟢 Live GPS"
+                : isMobile
+                  ? "📍 GPS"
+                  : "📍 My Location"}
           </button>
 
           {isTracking && (
@@ -676,7 +748,7 @@ export default function CampusMap({
               title="Stop live GPS"
               onClick={stopTracking}
               style={{
-                padding: "8px 10px",
+                padding: isMobile ? "7px 8px" : "8px 10px",
                 background: "var(--cn-surface-white)",
                 color: "var(--cn-on-surface)",
                 border: "1px solid var(--cn-outline-variant)",
@@ -696,39 +768,54 @@ export default function CampusMap({
 
       {/* Place-to-place Directions panel */}
       {directionsOpen && (
+        <DirectionsPanel
+          isMobile={isMobile}
+          locations={allLocations}
+          origin={origin}
+          destination={destination}
+          route={route}
+          remainingDistanceMeters={liveProgress.remainingDistanceMeters}
+          remainingDurationSeconds={liveProgress.remainingDurationSeconds}
+          isLiveTracking={isTracking}
+          isLocatingGps={isLocatingGps}
+          gpsError={gpsError}
+          isRerouting={isRerouting}
+          arrived={liveProgress.arrived}
+          loading={routeLoading}
+          error={routeError}
+          onSetOrigin={onSetOrigin}
+          onSetDestination={onSetDestination}
+          onUseMyLocationAsOrigin={() => startLiveLocation("origin")}
+          onUseMyLocationAsDestination={() => startLiveLocation("destination")}
+          onSwap={onSwapRoute}
+          onClearRoute={() => {
+            setQuickOriginCoords(null);
+            onClearRoute();
+          }}
+          onClose={onCloseDirections}
+        />
+      )}
+
+      {/* GPS error toast when Directions panel is closed */}
+      {!directionsOpen && gpsError && (
         <div
           style={{
             position: "absolute",
             top: 56,
-            left: 50,
             right: 12,
-            maxWidth: 340,
             zIndex: 1050,
+            maxWidth: 280,
+            background: "#fef2f2",
+            border: "1px solid #fecaca",
+            color: "#b91c1c",
+            borderRadius: "var(--cn-radius)",
+            padding: "8px 12px",
+            fontSize: 12,
+            fontFamily: "var(--cn-font)",
+            boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
           }}
         >
-          <DirectionsPanel
-            locations={allLocations}
-            origin={origin}
-            destination={destination}
-            route={route}
-            remainingDistanceMeters={liveProgress.remainingDistanceMeters}
-            remainingDurationSeconds={liveProgress.remainingDurationSeconds}
-            isLiveTracking={isTracking}
-            isRerouting={isRerouting}
-            arrived={liveProgress.arrived}
-            loading={routeLoading}
-            error={routeError}
-            onSetOrigin={onSetOrigin}
-            onSetDestination={onSetDestination}
-            onUseMyLocationAsOrigin={() => startLiveLocation("origin")}
-            onUseMyLocationAsDestination={() => startLiveLocation("destination")}
-            onSwap={onSwapRoute}
-            onClearRoute={() => {
-              setQuickOriginCoords(null);
-              onClearRoute();
-            }}
-            onClose={onCloseDirections}
-          />
+          {gpsError}
         </div>
       )}
 
@@ -737,8 +824,8 @@ export default function CampusMap({
         <div
           style={{
             position: "absolute",
-            bottom: 200,
-            left: 16,
+            bottom: isMobile ? "calc(140px + env(safe-area-inset-bottom, 0px))" : 200,
+            left: isMobile ? 12 : 16,
             zIndex: 1000,
             background: "var(--cn-surface-white)",
             border: "1px solid var(--cn-outline-variant)",
@@ -916,7 +1003,7 @@ export default function CampusMap({
         </APIProvider>
       )}
 
-      <MapLegend />
+      <MapLegend isMobile={isMobile} hidden={isMobile && directionsOpen} />
     </div>
   );
 }

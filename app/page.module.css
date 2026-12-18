@@ -5,6 +5,7 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   font-family: var(--cn-font);
   background: var(--cn-surface-low);
@@ -56,7 +57,7 @@
   border-bottom-color: var(--cn-on-primary);
 }
 
-.brand { display: flex; align-items: center; gap: 10px; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
 
 .brandIcon {
   width: 30px; height: 30px;
@@ -71,6 +72,9 @@
   font-size: 13px; font-weight: 700;
   color: var(--cn-on-primary);
   letter-spacing: -0.01em; line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .brandSub {
@@ -287,8 +291,9 @@
   flex: 1;
   position: relative;
   overflow: hidden;
-  /* Account for header (52px) + tab bar (60px) */
+  /* Account for header (52px) */
   height: calc(100vh - 52px);
+  height: calc(100dvh - 52px);
 }
 
 /* Full-screen map fills the whole area */
@@ -301,10 +306,10 @@
 /* Selected location chip — compact, floats at top of map */
 .mobileInfoChip {
   position: absolute;
-  top: 56px;
+  top: 54px;
   left: 50px;
-  right: 12px;
-  max-width: 280px;
+  right: 10px;
+  max-width: 300px;
   z-index: 500;
   background: var(--cn-surface-white);
   border: 1px solid var(--cn-outline-variant);
@@ -349,14 +354,14 @@
 /* ── Bottom Sheet ── */
 .bottomSheet {
   position: absolute;
-  bottom: 60px; /* above tab bar */
+  bottom: calc(60px + env(safe-area-inset-bottom, 0px)); /* above tab bar */
   left: 0; right: 0;
   z-index: 400;
   background: var(--cn-surface-white);
   border-radius: var(--cn-radius-lg) var(--cn-radius-lg) 0 0;
   box-shadow: 0 -4px 24px rgba(0,0,0,0.12);
-  /* Peek: show handle + ~1 card height */
-  height: 140px;
+  /* Slim peek: handle + compact search trigger */
+  height: 70px;
   transition: height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
   display: flex;
@@ -366,6 +371,7 @@
 .bottomSheetOpen {
   /* Open: takes up ~65% of screen */
   height: calc(65vh - 52px - 60px);
+  height: calc(65dvh - 52px - 60px);
 }
 
 .sheetHandle {
@@ -427,7 +433,7 @@
 .mobileListView {
   position: absolute;
   inset: 0;
-  bottom: 60px;
+  bottom: calc(60px + env(safe-area-inset-bottom, 0px));
   z-index: 400;
   background: var(--cn-surface-white);
   display: flex;
@@ -461,7 +467,7 @@
 .tabBar {
   position: absolute;
   bottom: 0; left: 0; right: 0;
-  height: 60px;
+  height: calc(60px + env(safe-area-inset-bottom, 0px));
   z-index: 500;
   display: flex;
   background: var(--cn-surface-white);
@@ -510,6 +516,13 @@
 @media (max-width: 767px) {
   .desktopBody { display: none !important; }
   .mobileBody  { display: flex !important; }
+}
+
+@media (max-width: 480px) {
+  .header { padding: 0 12px; }
+  .brand { gap: 8px; }
+  .brandTitle { font-size: 12px; max-width: 190px; }
+  .badge { display: none; }
 }
 
 /* Tablet + Desktop (≥768px): show desktop, hide mobile */

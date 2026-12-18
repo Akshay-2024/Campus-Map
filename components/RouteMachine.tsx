@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
 import type { LatLngPoint } from "../lib/geo";
+import { haversineMeters } from "../lib/geo";
 import type { RouteResult, RouteStep } from "../types/route";
 
 type Props = {
@@ -280,6 +281,7 @@ export default function RouteMachine({
                   [startLng, startLat],
                   [endLng, endLat],
                 ],
+                radiuses: [1000, 1000],
               }),
               signal: abortController.signal,
             }
@@ -326,11 +328,27 @@ export default function RouteMachine({
       }
 
       if (cancelled) return;
-      onRouteChangeRef.current(null);
+      // 4. Direct-line fallback so a path always renders even if all routing APIs fail
+      const directMeters = Math.round(haversineMeters(origin, destination));
+      const directSeconds = Math.max(1, Math.round(directMeters / (80 / 60)));
+      const directPath = [origin, destination];
+      fitPathBounds(directPath);
+
+      onRouteChangeRef.current({
+        distanceMeters: directMeters,
+        durationSeconds: directSeconds,
+        steps: [
+          {
+            instruction:
+              "Head directly toward destination (turn-by-turn routing API unavailable for this location).",
+            distanceMeters: directMeters,
+            durationSeconds: directSeconds,
+          },
+        ],
+        path: directPath,
+      });
       onLoadingChangeRef.current?.(false);
-      onErrorChangeRef.current?.(
-        "Unable to fetch walking directions. Check that Routes API (or ORS key) is active."
-      );
+      onErrorChangeRef.current?.(null);
     };
 
     void run();
