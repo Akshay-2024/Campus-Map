@@ -42,10 +42,14 @@ export default function Home() {
   });
 
   const handleSelectLocation = (loc: Location) => {
-    setSelectedLocation(loc);
+    setSelectedLocation((prev) => (prev?.id === loc.id ? null : loc));
     setMobileTab("map");
     setSheetState("peek");
     setSheetDragY(0);
+  };
+
+  const handleDesktopSelectLocation = (loc: Location) => {
+    setSelectedLocation((prev) => (prev?.id === loc.id ? null : loc));
   };
 
   const handleSheetTouchStart = (e: React.TouchEvent) => {
@@ -187,7 +191,7 @@ export default function Home() {
               <span className={s.resultsChip}>{filtered.length}</span>
             </div>
             <div className={s.list}>
-              {listContent(setSelectedLocation)}
+              {listContent(handleDesktopSelectLocation)}
             </div>
           </aside>
 
@@ -201,6 +205,7 @@ export default function Home() {
                 directionsOpen={directionsOpen}
                 origin={origin}
                 destination={destination}
+                onSelectLocation={setSelectedLocation}
                 onToggleDirections={() => setDirectionsOpen((prev) => !prev)}
                 onCloseDirections={() => setDirectionsOpen(false)}
                 onSetOrigin={setOrigin}
@@ -257,6 +262,7 @@ export default function Home() {
               directionsOpen={directionsOpen}
               origin={origin}
               destination={destination}
+              onSelectLocation={setSelectedLocation}
               onToggleDirections={() => setDirectionsOpen((prev) => !prev)}
               onCloseDirections={() => setDirectionsOpen(false)}
               onSetOrigin={setOrigin}

@@ -1,18 +1,51 @@
+"use client";
+
+import { useState } from "react";
+
 type Props = {
   selectedCategory: string;
   setSelectedCategory: (category: string) => void;
 };
 
-const categories = ["All", "Department", "Library", "Transport", "Hostel", "Food", "Hospital", "Gate", "Building", "Service","Park", "Others"];
+const categories = [
+  "All",
+  "Department",
+  "Library",
+  "Transport",
+  "Hostel",
+  "Food",
+  "Hospital",
+  "Gate",
+  "Building",
+  "Service",
+  "Park",
+  "Others",
+];
 
-export default function CategoryFilter({ selectedCategory, setSelectedCategory }: Props) {
+const INITIAL_COUNT = 5;
+
+export default function CategoryFilter({
+  selectedCategory,
+  setSelectedCategory,
+}: Props) {
+  const [expanded, setExpanded] = useState(false);
+
+  const baseVisible = expanded ? categories : categories.slice(0, INITIAL_COUNT);
+  const visibleCategories =
+    !expanded && !baseVisible.includes(selectedCategory)
+      ? [...baseVisible, selectedCategory]
+      : baseVisible;
+
+  const hiddenCount = categories.length - visibleCategories.length;
+
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-      {categories.map((cat) => {
+      {visibleCategories.map((cat) => {
         const active = selectedCategory === cat;
         return (
           <button
             key={cat}
+            type="button"
             onClick={() => setSelectedCategory(cat)}
             style={{
               padding: "5px 10px",
@@ -38,6 +71,26 @@ export default function CategoryFilter({ selectedCategory, setSelectedCategory }
           </button>
         );
       })}
+
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        style={{
+          padding: "5px 10px",
+          borderRadius: "var(--cn-radius-sm)",
+          border: "1px dashed var(--cn-outline-variant)",
+          background: "var(--cn-surface-low)",
+          color: "var(--cn-primary)",
+          fontFamily: "var(--cn-font)",
+          fontSize: 12,
+          fontWeight: 600,
+          cursor: "pointer",
+          transition: "all 0.12s",
+          letterSpacing: "0.01em",
+        }}
+      >
+        {expanded ? "Show less" : `Show all (+${hiddenCount})`}
+      </button>
     </div>
   );
 }

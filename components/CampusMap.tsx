@@ -97,6 +97,7 @@ function EndpointBadge({
 function CampusLocationMarker({
   location,
   isSelected,
+  isFaded,
   isPopupOpen,
   onOpenPopup,
   onClosePopup,
@@ -105,6 +106,7 @@ function CampusLocationMarker({
 }: {
   location: Location;
   isSelected: boolean;
+  isFaded: boolean;
   isPopupOpen: boolean;
   onOpenPopup: () => void;
   onClosePopup: () => void;
@@ -122,9 +124,11 @@ function CampusLocationMarker({
         ref={markerRef}
         position={{ lat: location.lat, lng: location.lng }}
         title={location.name}
-        zIndex={isSelected ? 50 : 1}
+        zIndex={isSelected ? 50 : isFaded ? 0 : 10}
+        opacity={1}
+        optimized={false}
         icon={{
-          url: getMarkerIconUrl(location.category, isSelected),
+          url: getMarkerIconUrl(location.category, isSelected, isFaded),
           scaledSize: new google.maps.Size(46, 46),
           anchor: new google.maps.Point(23, 23),
         }}
@@ -213,6 +217,7 @@ export default function CampusMap({
   directionsOpen,
   origin,
   destination,
+  onSelectLocation,
   onToggleDirections,
   onCloseDirections,
   onSetOrigin,
@@ -229,6 +234,7 @@ export default function CampusMap({
   directionsOpen: boolean;
   origin: RoutePoint | null;
   destination: RoutePoint | null;
+  onSelectLocation?: (loc: Location | null) => void;
   onToggleDirections: () => void;
   onCloseDirections: () => void;
   onSetOrigin: (point: RoutePoint | null) => void;
@@ -252,6 +258,7 @@ export default function CampusMap({
   const [quickOriginCoords, setQuickOriginCoords] = useState<[number, number] | null>(null);
 
   const [activePopupId, setActivePopupId] = useState<number | null>(null);
+  const [legendCategory, setLegendCategory] = useState<string | null>(null);
   const [mapTypeId, setMapTypeId] = useState<"roadmap" | "hybrid">("roadmap");
 
   const watchIdRef = useRef<number | null>(null);
@@ -934,11 +941,18 @@ export default function CampusMap({
             mapTypeControl={false}
             streetViewControl={false}
             fullscreenControl={false}
+            cameraControl={false}
+            rotateControl={false}
             zoomControl={true}
             zoomControlOptions={{ position: ControlPosition.LEFT_TOP }}
             style={{ width: "100%", height: "100%" }}
             onDragstart={() => setFollowUser(false)}
-            onClick={() => setActivePopupId(null)}
+            onClick={() => {
+              setActivePopupId(null);
+              if (!directionsOpen) {
+                onSelectLocation?.(null);
+              }
+            }}
           >
             <MapCameraController
               selectedLocation={selectedLocation}
@@ -959,24 +973,41 @@ export default function CampusMap({
               onErrorChange={setRouteError}
             />
 
-            {locations.map((loc) => (
-              <CampusLocationMarker
-                key={loc.id}
-                location={loc}
-                isSelected={
-                  selectedLocation?.id === loc.id ||
-                  origin?.locationId === loc.id ||
-                  destination?.locationId === loc.id
-                }
-                isPopupOpen={activePopupId === loc.id}
-                onOpenPopup={() =>
-                  setActivePopupId((prev) => (prev === loc.id ? null : loc.id))
-                }
-                onClosePopup={() => setActivePopupId(null)}
-                onDirectionsTo={handleDirectionsToWithAutoOrigin}
-                onDirectionsFrom={onDirectionsFrom}
-              />
-            ))}
+            {locations.map((loc) => {
+              const isSelected =
+                selectedLocation?.id === loc.id ||
+                origin?.locationId === loc.id ||
+                destination?.locationId === loc.id;
+              const hasSelectionFocus = Boolean(
+                selectedLocation || origin || destination
+              );
+              const isFaded =
+                !isSelected &&
+                (hasSelectionFocus ||
+                  Boolean(legendCategory && loc.category !== legendCategory));
+
+              return (
+                <CampusLocationMarker
+                  key={loc.id}
+                  location={loc}
+                  isSelected={isSelected}
+                  isFaded={isFaded}
+                  isPopupOpen={activePopupId === loc.id}
+                  onOpenPopup={() => {
+                    if (activePopupId === loc.id && selectedLocation?.id === loc.id) {
+                      setActivePopupId(null);
+                      onSelectLocation?.(null);
+                    } else {
+                      setActivePopupId(loc.id);
+                      onSelectLocation?.(loc);
+                    }
+                  }}
+                  onClosePopup={() => setActivePopupId(null)}
+                  onDirectionsTo={handleDirectionsToWithAutoOrigin}
+                  onDirectionsFrom={onDirectionsFrom}
+                />
+              );
+            })}
 
             {origin && (
               <EndpointBadge
@@ -1004,7 +1035,12 @@ export default function CampusMap({
         </APIProvider>
       )}
 
-      <MapLegend isMobile={isMobile} hidden={isMobile && directionsOpen} />
+      <MapLegend
+        isMobile={isMobile}
+        hidden={isMobile && directionsOpen}
+        selectedCategory={legendCategory}
+        onSelectCategory={setLegendCategory}
+      />
     </div>
   );
 }
