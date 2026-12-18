@@ -231,6 +231,39 @@
   line-height: 1.5;
 }
 
+.infoPanelActions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.infoPanelBtn {
+  flex: 1;
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--cn-radius-sm);
+  background: var(--cn-primary);
+  color: var(--cn-on-primary);
+  font-family: var(--cn-font);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.infoPanelBtn:hover { background: var(--cn-primary-container); }
+
+.infoPanelBtnSecondary {
+  padding: 6px 10px;
+  border: 1px solid var(--cn-outline-variant);
+  border-radius: var(--cn-radius-sm);
+  background: var(--cn-surface-low);
+  color: var(--cn-on-surface);
+  font-family: var(--cn-font);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.infoPanelBtnSecondary:hover { background: var(--cn-surface-high); }
+
 .infoPanelClose {
   position: absolute; top: 10px; right: 10px;
   width: 22px; height: 22px; border: none;
@@ -268,9 +301,10 @@
 /* Selected location chip — compact, floats at top of map */
 .mobileInfoChip {
   position: absolute;
-  top: 12px;
+  top: 56px;
   left: 50px;
-  right: 175px;
+  right: 12px;
+  max-width: 280px;
   z-index: 500;
   background: var(--cn-surface-white);
   border: 1px solid var(--cn-outline-variant);
@@ -278,6 +312,12 @@
   box-shadow: 0 4px 16px rgba(0,0,0,0.12);
   padding: 10px 40px 10px 14px;
   animation: panelIn 0.16s ease;
+}
+
+.mobileInfoChipActions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .mobileInfoChipName {

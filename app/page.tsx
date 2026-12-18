@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { locations } from "../data/locations";
 import { Location } from "../types/location";
+import type { RoutePoint } from "../types/route";
 import SearchBar from "../components/SearchBar";
 import LocationCard from "../components/LocationCard";
 import CategoryFilter from "../components/CategoryFilter";
@@ -16,6 +17,9 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedLocation, setSelectedLocation] = useState<Location | null>(null);
+  const [directionsOpen, setDirectionsOpen] = useState(false);
+  const [origin, setOrigin] = useState<RoutePoint | null>(null);
+  const [destination, setDestination] = useState<RoutePoint | null>(null);
   const [mobileTab, setMobileTab] = useState<"map" | "list">("map");
   const [sheetState, setSheetState] = useState<"peek" | "open">("peek");
   const [isMobile, setIsMobile] = useState(false);
@@ -37,6 +41,37 @@ export default function Home() {
     setSelectedLocation(loc);
     setMobileTab("map");
     setSheetState("peek");
+  };
+
+  const toRoutePoint = (loc: Location): RoutePoint => ({
+    label: loc.name,
+    lat: loc.lat,
+    lng: loc.lng,
+    locationId: loc.id,
+  });
+
+  const handleDirectionsTo = (loc: Location) => {
+    setDestination(toRoutePoint(loc));
+    setDirectionsOpen(true);
+    setMobileTab("map");
+    setSheetState("peek");
+  };
+
+  const handleDirectionsFrom = (loc: Location) => {
+    setOrigin(toRoutePoint(loc));
+    setDirectionsOpen(true);
+    setMobileTab("map");
+    setSheetState("peek");
+  };
+
+  const handleSwapRoute = () => {
+    setOrigin(destination);
+    setDestination(origin);
+  };
+
+  const handleClearRoute = () => {
+    setOrigin(null);
+    setDestination(null);
   };
 
   // Sidebar/list content — shared between mobile and desktop
@@ -113,15 +148,46 @@ export default function Home() {
 
           <main className={s.mapPanel}>
             <div className={s.mapInner}>
-              <CampusMap locations={filtered} selectedLocation={selectedLocation} />
+              <CampusMap
+                locations={filtered}
+                allLocations={locations}
+                selectedLocation={selectedLocation}
+                directionsOpen={directionsOpen}
+                origin={origin}
+                destination={destination}
+                onToggleDirections={() => setDirectionsOpen((prev) => !prev)}
+                onCloseDirections={() => setDirectionsOpen(false)}
+                onSetOrigin={setOrigin}
+                onSetDestination={setDestination}
+                onSwapRoute={handleSwapRoute}
+                onClearRoute={handleClearRoute}
+                onDirectionsTo={handleDirectionsTo}
+                onDirectionsFrom={handleDirectionsFrom}
+              />
             </div>
-            {selectedLocation && (
+            {selectedLocation && !directionsOpen && (
               <div className={s.infoPanel}>
                 <button className={s.infoPanelClose} onClick={() => setSelectedLocation(null)}>✕</button>
                 <div className={s.infoPanelEyebrow}>Selected location</div>
                 <div className={s.infoPanelName}>{selectedLocation.name}</div>
                 {selectedLocation.category && <div className={s.infoPanelCat}>{selectedLocation.category}</div>}
                 {selectedLocation.description && <p className={s.infoPanelDesc}>{selectedLocation.description}</p>}
+                <div className={s.infoPanelActions}>
+                  <button
+                    type="button"
+                    className={s.infoPanelBtn}
+                    onClick={() => handleDirectionsTo(selectedLocation)}
+                  >
+                    Directions to here
+                  </button>
+                  <button
+                    type="button"
+                    className={s.infoPanelBtnSecondary}
+                    onClick={() => handleDirectionsFrom(selectedLocation)}
+                  >
+                    Start here
+                  </button>
+                </div>
               </div>
             )}
           </main>
@@ -139,16 +205,44 @@ export default function Home() {
           <div className={s.mobileMap}>
             <CampusMap
               locations={filtered}
+              allLocations={locations}
               selectedLocation={mobileTab === "map" ? selectedLocation : null}
+              directionsOpen={directionsOpen}
+              origin={origin}
+              destination={destination}
+              onToggleDirections={() => setDirectionsOpen((prev) => !prev)}
+              onCloseDirections={() => setDirectionsOpen(false)}
+              onSetOrigin={setOrigin}
+              onSetDestination={setDestination}
+              onSwapRoute={handleSwapRoute}
+              onClearRoute={handleClearRoute}
+              onDirectionsTo={handleDirectionsTo}
+              onDirectionsFrom={handleDirectionsFrom}
             />
 
             {/* Selected chip over map */}
-            {selectedLocation && mobileTab === "map" && (
+            {selectedLocation && mobileTab === "map" && !directionsOpen && (
               <div className={s.mobileInfoChip}>
                 <div className={s.mobileInfoChipName}>{selectedLocation.name}</div>
                 {selectedLocation.category && (
                   <div className={s.mobileInfoChipCat}>{selectedLocation.category}</div>
                 )}
+                <div className={s.mobileInfoChipActions}>
+                  <button
+                    type="button"
+                    className={s.infoPanelBtn}
+                    onClick={() => handleDirectionsTo(selectedLocation)}
+                  >
+                    Directions
+                  </button>
+                  <button
+                    type="button"
+                    className={s.infoPanelBtnSecondary}
+                    onClick={() => handleDirectionsFrom(selectedLocation)}
+                  >
+                    From here
+                  </button>
+                </div>
                 <button className={s.mobileInfoChipClose} onClick={() => setSelectedLocation(null)}>✕</button>
               </div>
             )}
