@@ -7,10 +7,12 @@ import type { RoutePoint } from "../types/route";
 import SearchBar from "../components/SearchBar";
 import LocationCard from "../components/LocationCard";
 import CategoryFilter from "../components/CategoryFilter";
+import MapLoader from "../components/MapLoader";
 import s from "./page.module.css";
 
 const CampusMap = dynamic(() => import("../components/CampusMap"), {
   ssr: false,
+  loading: () => <MapLoader label="Loading campus map..." />,
 });
 
 export default function Home() {

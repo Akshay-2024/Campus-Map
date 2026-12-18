@@ -81,3 +81,13 @@ html, body {
   height: 100%;
   -webkit-font-smoothing: antialiased;
 }
+
+@keyframes cnSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cn-spin {
+  animation: cnSpin 0.9s linear infinite;
+}

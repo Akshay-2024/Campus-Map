@@ -2,21 +2,25 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  APILoadingStatus,
   APIProvider,
   ControlPosition,
   InfoWindow,
   Map,
   Marker,
   useApiIsLoaded,
+  useApiLoadingStatus,
   useMap,
   useMarkerRef,
 } from "@vis.gl/react-google-maps";
+import { Loader2 } from "lucide-react";
 import RouteMachine from "./RouteMachine";
 import { Location } from "../types/location";
 import type { RoutePoint, RouteResult } from "../types/route";
 import { analyzeRouteProgress, haversineMeters } from "../lib/geo";
 import { getEndpointBadgeUrl, getMarkerIconUrl } from "./MarkerIcon";
 import MapLegend from "./MapLegend";
+import MapLoader from "./MapLoader";
 import UserLocation from "./UserLocation";
 import DirectionsPanel from "./DirectionsPanel";
 
@@ -37,6 +41,72 @@ const CLEAN_CAMPUS_MAP_STYLES: google.maps.MapTypeStyle[] = [
     stylers: [{ visibility: "off" }],
   },
 ];
+
+function MapApiStatusOverlay() {
+  const status = useApiLoadingStatus();
+
+  if (
+    status === APILoadingStatus.NOT_LOADED ||
+    status === APILoadingStatus.LOADING
+  ) {
+    return <MapLoader label="Loading Google Maps..." />;
+  }
+
+  if (
+    status === APILoadingStatus.FAILED ||
+    status === APILoadingStatus.AUTH_FAILURE
+  ) {
+    return (
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          zIndex: 1100,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 24,
+          background: "rgba(249, 249, 255, 0.94)",
+          fontFamily: "var(--cn-font)",
+        }}
+      >
+        <div
+          style={{
+            maxWidth: 380,
+            background: "var(--cn-surface-white)",
+            border: "1px solid #fecaca",
+            borderRadius: "var(--cn-radius-md)",
+            padding: "18px 20px",
+            boxShadow: "0 4px 16px rgba(0,0,0,0.08)",
+          }}
+        >
+          <div
+            style={{
+              fontSize: 14,
+              fontWeight: 700,
+              color: "#b91c1c",
+              marginBottom: 6,
+            }}
+          >
+            Unable to load Google Maps
+          </div>
+          <p
+            style={{
+              fontSize: 12,
+              color: "var(--cn-on-surface-variant)",
+              lineHeight: 1.5,
+            }}
+          >
+            Check your internet connection and verify{" "}
+            <code>NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code> in <code>.env.local</code>.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+}
 
 function MapCameraController({
   selectedLocation,
@@ -738,15 +808,18 @@ export default function CampusMap({
               whiteSpace: "nowrap",
             }}
           >
-            {isLocatingGps
-              ? "⏳"
-              : isTracking
-                ? isMobile
-                  ? "🟢 Live"
-                  : "🟢 Live GPS"
-                : isMobile
-                  ? "📍 GPS"
-                  : "📍 My Location"}
+            {isLocatingGps ? (
+              <>
+                <Loader2 size={14} className="cn-spin" />
+                <span>{isMobile ? "GPS..." : "Locating..."}</span>
+              </>
+            ) : isTracking ? (
+              isMobile ? "🟢 Live" : "🟢 Live GPS"
+            ) : isMobile ? (
+              "📍 GPS"
+            ) : (
+              "📍 My Location"
+            )}
           </button>
 
           {isTracking && (
@@ -930,6 +1003,7 @@ export default function CampusMap({
         </div>
       ) : (
         <APIProvider apiKey={apiKey}>
+          <MapApiStatusOverlay />
           <Map
             defaultCenter={CAMPUS_CENTER}
             defaultZoom={17}

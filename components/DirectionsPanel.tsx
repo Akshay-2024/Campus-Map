@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Footprints,
+  Loader2,
   LocateFixed,
   Navigation,
   RefreshCw,
@@ -520,6 +521,7 @@ export default function DirectionsPanel({
           }}
         >
           <LocateFixed size={13} />
+          <Loader2 size={13} className="cn-spin" />
           <span>Getting your current location...</span>
         </div>
       )}
@@ -564,6 +566,7 @@ export default function DirectionsPanel({
           }}
         >
           <RefreshCw size={13} />
+          <Loader2 size={13} className="cn-spin" />
           <span>{isRerouting ? "Path changed — rerouting..." : "Finding walking path..."}</span>
         </div>
       )}
