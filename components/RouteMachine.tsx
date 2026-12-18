@@ -1,10 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useMap } from "react-leaflet";
-import L from "leaflet";
-import "leaflet-routing-machine";
-import "leaflet-routing-machine/dist/leaflet-routing-machine.css";
+import { useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
 
 type Props = {
   start: [number, number] | null;
@@ -13,61 +10,107 @@ type Props = {
   setTime: (time: number) => void;
 };
 
-type RouteEvent = {
-  routes: { summary: { totalDistance: number; totalTime: number } }[];
-};
-
-type RoutingControl = L.Control & {
-  on: (event: string, cb: (e: RouteEvent) => void) => void;
-};
-
 export default function RouteMachine({ start, end, setDistance, setTime }: Props) {
   const map = useMap();
-  const controlRef = useRef<RoutingControl | null>(null);
+  const routesLibrary = useMapsLibrary("routes");
+
+  const directionsServiceRef = useRef<google.maps.DirectionsService | null>(null);
+  const directionsRendererRef = useRef<google.maps.DirectionsRenderer | null>(null);
 
   useEffect(() => {
-    // Always clean up previous control first
-    if (controlRef.current) {
-      try { map.removeControl(controlRef.current); } catch (_) {}
-      controlRef.current = null;
+    if (!routesLibrary || !map) return;
+
+    const service = new routesLibrary.DirectionsService();
+    const renderer = new routesLibrary.DirectionsRenderer({
+      map,
+      suppressMarkers: true,
+      polylineOptions: {
+        strokeColor: "#2563eb",
+        strokeWeight: 6,
+        strokeOpacity: 0.9,
+      },
+    });
+
+    directionsServiceRef.current = service;
+    directionsRendererRef.current = renderer;
+
+    return () => {
+      renderer.setMap(null);
+      directionsServiceRef.current = null;
+      directionsRendererRef.current = null;
+    };
+  }, [routesLibrary, map]);
+
+  const startLat = start?.[0] ?? null;
+  const startLng = start?.[1] ?? null;
+  const endLat = end?.[0] ?? null;
+  const endLng = end?.[1] ?? null;
+
+  useEffect(() => {
+    const service = directionsServiceRef.current;
+    const renderer = directionsRendererRef.current;
+    if (!service || !renderer || !map) return;
+
+    if (
+      startLat === null ||
+      startLng === null ||
+      endLat === null ||
+      endLng === null
+    ) {
+      renderer.setMap(null);
+      setDistance(0);
+      setTime(0);
+      return;
     }
 
-    // Only draw route when both points exist
-    if (!start || !end) return;
+    let cancelled = false;
+    renderer.setMap(map);
 
-    const Routing = (L as any).Routing;
+    service
+      .route({
+        origin: { lat: startLat, lng: startLng },
+        destination: { lat: endLat, lng: endLng },
+        travelMode: google.maps.TravelMode.WALKING,
+      })
+      .then((response) => {
+        if (cancelled) return;
+        renderer.setDirections(response);
 
-    const control: RoutingControl = Routing.control({
-      waypoints: [L.latLng(start[0], start[1]), L.latLng(end[0], end[1])],
-      routeWhileDragging: false,
-      addWaypoints: false,
-      draggableWaypoints: false,
-      fitSelectedRoutes: true,
-      show: false,
-      lineOptions: {
-        styles: [{ color: "#2563eb", weight: 6, opacity: 0.9 }],
-        extendToWaypoints: true,
-        missingRouteTolerance: 0,
-      },
-      createMarker: () => null,
-    });
+        const legs = response.routes[0]?.legs ?? [];
+        const totalDistance = legs.reduce(
+          (sum, leg) => sum + (leg.distance?.value ?? 0),
+          0
+        );
+        const totalTime = legs.reduce(
+          (sum, leg) => sum + (leg.duration?.value ?? 0),
+          0
+        );
 
-    control.on("routesfound", (e: RouteEvent) => {
-      setDistance(e.routes[0].summary.totalDistance);
-      setTime(e.routes[0].summary.totalTime);
-    });
+        setDistance(totalDistance);
+        setTime(totalTime);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.warn("Google Directions request failed:", err);
+        renderer.setMap(null);
+        setDistance(0);
+        setTime(0);
+      });
 
-    control.addTo(map);
-    controlRef.current = control;
-
-    // Cleanup on unmount or when deps change
     return () => {
-      if (controlRef.current) {
-        try { map.removeControl(controlRef.current); } catch (_) {}
-        controlRef.current = null;
-      }
+      cancelled = true;
+      renderer.setMap(null);
     };
-  }, [start?.[0], start?.[1], end?.[0], end?.[1]]);
+  }, [
+    routesLibrary,
+    map,
+    startLat,
+    startLng,
+    endLat,
+    endLng,
+    setDistance,
+    setTime,
+  ]);
 
   return null;
 }
