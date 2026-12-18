@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { locations } from "../data/locations";
 import { Location } from "../types/location";
@@ -22,7 +22,11 @@ export default function Home() {
   const [destination, setDestination] = useState<RoutePoint | null>(null);
   const [mobileTab, setMobileTab] = useState<"map" | "list">("map");
   const [sheetState, setSheetState] = useState<"peek" | "open">("peek");
+  const [sheetDragY, setSheetDragY] = useState(0);
   const [isMobile, setIsMobile] = useState(false);
+
+  const touchStartYRef = useRef<number | null>(null);
+  const didSwipeRef = useRef(false);
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768);
@@ -41,6 +45,47 @@ export default function Home() {
     setSelectedLocation(loc);
     setMobileTab("map");
     setSheetState("peek");
+    setSheetDragY(0);
+  };
+
+  const handleSheetTouchStart = (e: React.TouchEvent) => {
+    touchStartYRef.current = e.touches[0].clientY;
+    didSwipeRef.current = false;
+  };
+
+  const handleSheetTouchMove = (e: React.TouchEvent) => {
+    if (touchStartYRef.current === null) return;
+    const deltaY = e.touches[0].clientY - touchStartYRef.current;
+    if (Math.abs(deltaY) > 8) {
+      didSwipeRef.current = true;
+    }
+    if (sheetState === "peek" && deltaY < 0) {
+      setSheetDragY(Math.max(-220, deltaY));
+    } else if (sheetState === "open" && deltaY > 0) {
+      setSheetDragY(Math.min(220, deltaY));
+    }
+  };
+
+  const handleSheetTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartYRef.current === null) return;
+    const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
+    const deltaY = endY - touchStartYRef.current;
+    touchStartYRef.current = null;
+    setSheetDragY(0);
+
+    if (sheetState === "peek" && deltaY < -30) {
+      setSheetState("open");
+    } else if (sheetState === "open" && deltaY > 30) {
+      setSheetState("peek");
+    }
+  };
+
+  const handleSheetHandleClick = () => {
+    if (didSwipeRef.current) {
+      didSwipeRef.current = false;
+      return;
+    }
+    setSheetState((prev) => (prev === "peek" ? "open" : "peek"));
   };
 
   const toRoutePoint = (loc: Location): RoutePoint => ({
@@ -252,16 +297,35 @@ export default function Home() {
 
           {/* Bottom sheet — map tab only, hidden during active Directions */}
           {mobileTab === "map" && !directionsOpen && (
-            <div className={`${s.bottomSheet} ${sheetState === "open" ? s.bottomSheetOpen : ""}`}>
+            <div
+              className={`${s.bottomSheet} ${sheetState === "open" ? s.bottomSheetOpen : ""}`}
+              style={
+                sheetDragY !== 0
+                  ? {
+                      transition: "none",
+                      height:
+                        sheetState === "peek"
+                          ? `${70 - sheetDragY}px`
+                          : `calc(65dvh - 112px - ${sheetDragY}px)`,
+                    }
+                  : undefined
+              }
+              onTouchStart={sheetState === "peek" ? handleSheetTouchStart : undefined}
+              onTouchMove={sheetState === "peek" ? handleSheetTouchMove : undefined}
+              onTouchEnd={sheetState === "peek" ? handleSheetTouchEnd : undefined}
+            >
               <div
                 className={s.sheetHandle}
-                onClick={() => setSheetState(sheetState === "peek" ? "open" : "peek")}
+                onTouchStart={sheetState === "open" ? handleSheetTouchStart : undefined}
+                onTouchMove={sheetState === "open" ? handleSheetTouchMove : undefined}
+                onTouchEnd={sheetState === "open" ? handleSheetTouchEnd : undefined}
+                onClick={handleSheetHandleClick}
               >
                 <div className={s.sheetHandleBar} />
                 <span className={s.sheetHandleLabel}>
                   {sheetState === "peek"
-                    ? `🔍 ${filtered.length} locations • tap to search & browse`
-                    : "Locations • tap to collapse"}
+                    ? `🔍 ${filtered.length} locations • tap or swipe up`
+                    : "Locations • tap or swipe down"}
                 </span>
               </div>
               <div className={s.sheetContent}>

@@ -3,18 +3,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   APIProvider,
-  AdvancedMarker,
   ControlPosition,
   InfoWindow,
   Map,
-  useAdvancedMarkerRef,
+  Marker,
+  useApiIsLoaded,
   useMap,
+  useMarkerRef,
 } from "@vis.gl/react-google-maps";
 import RouteMachine from "./RouteMachine";
 import { Location } from "../types/location";
 import type { RoutePoint, RouteResult } from "../types/route";
 import { analyzeRouteProgress, haversineMeters } from "../lib/geo";
-import { MarkerIcon } from "./MarkerIcon";
+import { getEndpointBadgeUrl, getMarkerIconUrl } from "./MarkerIcon";
 import MapLegend from "./MapLegend";
 import UserLocation from "./UserLocation";
 import DirectionsPanel from "./DirectionsPanel";
@@ -23,6 +24,19 @@ const CAMPUS_CENTER = { lat: 8.563532, lng: 76.88798 };
 const OFF_ROUTE_THRESHOLD_METERS = 25;
 const REROUTE_COOLDOWN_MS = 8000;
 const ARRIVAL_THRESHOLD_METERS = 20;
+
+const CLEAN_CAMPUS_MAP_STYLES: google.maps.MapTypeStyle[] = [
+  {
+    featureType: "poi",
+    elementType: "labels",
+    stylers: [{ visibility: "off" }],
+  },
+  {
+    featureType: "transit.station",
+    elementType: "labels",
+    stylers: [{ visibility: "off" }],
+  },
+];
 
 function MapCameraController({
   selectedLocation,
@@ -63,37 +77,20 @@ function EndpointBadge({
   badgeText: string;
   color: string;
 }) {
+  const isLoaded = useApiIsLoaded();
+  if (!isLoaded) return null;
+
   return (
-    <AdvancedMarker
+    <Marker
       position={{ lat: point.lat, lng: point.lng }}
-      anchorLeft="-50%"
-      anchorTop="-140%"
       zIndex={200}
       title={`${badgeText}: ${point.label}`}
-    >
-      <div
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 4,
-          padding: "3px 8px",
-          background: color,
-          color: "#ffffff",
-          border: "2px solid #ffffff",
-          borderRadius: 999,
-          fontFamily: "var(--cn-font)",
-          fontSize: 11,
-          fontWeight: 700,
-          boxShadow: "0 2px 8px rgba(0,0,0,0.32)",
-          whiteSpace: "nowrap",
-        }}
-      >
-        <span>{badgeText}</span>
-        <span style={{ maxWidth: 110, overflow: "hidden", textOverflow: "ellipsis" }}>
-          {point.label}
-        </span>
-      </div>
-    </AdvancedMarker>
+      icon={{
+        url: getEndpointBadgeUrl(badgeText, color),
+        scaledSize: new google.maps.Size(28, 28),
+        anchor: new google.maps.Point(14, 42),
+      }}
+    />
   );
 }
 
@@ -114,21 +111,25 @@ function CampusLocationMarker({
   onDirectionsTo: (loc: Location) => void;
   onDirectionsFrom: (loc: Location) => void;
 }) {
-  const [markerRef, marker] = useAdvancedMarkerRef();
+  const isLoaded = useApiIsLoaded();
+  const [markerRef, marker] = useMarkerRef();
+
+  if (!isLoaded) return null;
 
   return (
     <>
-      <AdvancedMarker
+      <Marker
         ref={markerRef}
         position={{ lat: location.lat, lng: location.lng }}
-        anchorLeft="-50%"
-        anchorTop="-50%"
         title={location.name}
         zIndex={isSelected ? 50 : 1}
+        icon={{
+          url: getMarkerIconUrl(location.category, isSelected),
+          scaledSize: new google.maps.Size(46, 46),
+          anchor: new google.maps.Point(23, 23),
+        }}
         onClick={onOpenPopup}
-      >
-        <MarkerIcon category={location.category} selected={isSelected} />
-      </AdvancedMarker>
+      />
 
       {isPopupOpen && marker && (
         <InfoWindow anchor={marker} onCloseClick={onClosePopup}>
@@ -277,7 +278,6 @@ export default function CampusMap({
   });
 
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
-  const mapId = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
 
   const stopTracking = useCallback(() => {
     if (watchIdRef.current !== null && navigator.geolocation) {
@@ -927,8 +927,9 @@ export default function CampusMap({
             defaultCenter={CAMPUS_CENTER}
             defaultZoom={17}
             maxZoom={19}
-            mapId={mapId}
             mapTypeId={mapTypeId}
+            styles={CLEAN_CAMPUS_MAP_STYLES}
+            clickableIcons={false}
             gestureHandling="greedy"
             mapTypeControl={false}
             streetViewControl={false}

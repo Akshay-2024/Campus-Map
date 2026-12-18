@@ -1,6 +1,7 @@
 "use client";
 
 import type { ComponentType } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   GraduationCap,
   LibraryBig,
@@ -35,38 +36,61 @@ const CATEGORY_STYLES: Record<string, CategoryVisual> = {
   Parking: { Icon: Car, color: "#475569" },
 };
 
-export function MarkerIcon({
-  category,
-  selected = false,
-}: {
-  category: string;
-  selected?: boolean;
-}) {
+const iconUrlCache = new Map<string, string>();
+
+export function getMarkerIconUrl(category: string, selected = false): string {
+  const key = `${category}:${selected ? "1" : "0"}`;
+  const cached = iconUrlCache.get(key);
+  if (cached) return cached;
+
   const { Icon, color } = CATEGORY_STYLES[category] ?? {
     Icon: MapPin,
     color: "#6b7280",
   };
 
-  return (
-    <div
-      style={{
-        background: color,
-        width: 40,
-        height: 40,
-        borderRadius: "50%",
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        border: selected ? "3px solid #facc15" : "3px solid white",
-        boxShadow: selected
-          ? "0 0 0 4px rgba(37, 99, 235, 0.35), 0 4px 12px rgba(0, 0, 0, 0.35)"
-          : "0 2px 8px rgba(0, 0, 0, 0.3)",
-        cursor: "pointer",
-        transform: selected ? "scale(1.12)" : "scale(1)",
-        transition: "transform 0.15s ease, box-shadow 0.15s ease",
-      }}
-    >
-      <Icon size={20} color="white" />
-    </div>
-  );
+  const innerSvg = renderToStaticMarkup(<Icon size={20} color="white" />);
+  const stroke = selected ? "#facc15" : "#ffffff";
+  const ring = selected
+    ? `<circle cx="23" cy="23" r="22" fill="rgba(37, 99, 235, 0.28)"/>`
+    : "";
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="46" height="46" viewBox="0 0 46 46">
+    ${ring}
+    <circle cx="23" cy="23" r="18" fill="${color}" stroke="${stroke}" stroke-width="3"/>
+    <g transform="translate(13, 13)">${innerSvg}</g>
+  </svg>`;
+
+  const url = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+  iconUrlCache.set(key, url);
+  return url;
+}
+
+export function getEndpointBadgeUrl(badgeText: string, color: string): string {
+  const key = `badge:${badgeText}:${color}`;
+  const cached = iconUrlCache.get(key);
+  if (cached) return cached;
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">
+    <circle cx="14" cy="14" r="12" fill="${color}" stroke="#ffffff" stroke-width="2.5"/>
+    <text x="14" y="18" text-anchor="middle" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700">${badgeText}</text>
+  </svg>`;
+
+  const url = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+  iconUrlCache.set(key, url);
+  return url;
+}
+
+export function getUserLocationIconUrl(): string {
+  const key = "user-location";
+  const cached = iconUrlCache.get(key);
+  if (cached) return cached;
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">
+    <circle cx="14" cy="14" r="13" fill="rgba(37, 99, 235, 0.2)"/>
+    <circle cx="14" cy="14" r="8" fill="#2563eb" stroke="#ffffff" stroke-width="3"/>
+  </svg>`;
+
+  const url = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+  iconUrlCache.set(key, url);
+  return url;
 }

@@ -2,50 +2,41 @@
 
 import { useState } from "react";
 import {
-  AdvancedMarker,
   InfoWindow,
-  useAdvancedMarkerRef,
+  Marker,
+  useApiIsLoaded,
+  useMarkerRef,
 } from "@vis.gl/react-google-maps";
+import { getUserLocationIconUrl } from "./MarkerIcon";
 
 type Props = {
   userLocation: [number, number] | null;
 };
 
 export default function UserLocation({ userLocation }: Props) {
-  const [markerRef, marker] = useAdvancedMarkerRef();
+  const isLoaded = useApiIsLoaded();
+  const [markerRef, marker] = useMarkerRef();
   const [infoOpen, setInfoOpen] = useState(false);
 
-  if (!userLocation) return null;
+  if (!userLocation || !isLoaded) return null;
 
   return (
     <>
-      <AdvancedMarker
+      <Marker
         ref={markerRef}
         position={{ lat: userLocation[0], lng: userLocation[1] }}
-        anchorLeft="-50%"
-        anchorTop="-50%"
-        zIndex={999}
         title="You are here"
+        zIndex={999}
+        icon={{
+          url: getUserLocationIconUrl(),
+          scaledSize: new google.maps.Size(28, 28),
+          anchor: new google.maps.Point(14, 14),
+        }}
         onClick={() => setInfoOpen((prev) => !prev)}
-      >
-        <div
-          style={{
-            width: 18,
-            height: 18,
-            background: "#2563eb",
-            border: "4px solid white",
-            borderRadius: "50%",
-            boxShadow: "0 0 10px rgba(0, 0, 0, 0.4)",
-            cursor: "pointer",
-          }}
-        />
-      </AdvancedMarker>
+      />
 
       {infoOpen && marker && (
-        <InfoWindow
-          anchor={marker}
-          onCloseClick={() => setInfoOpen(false)}
-        >
+        <InfoWindow anchor={marker} onCloseClick={() => setInfoOpen(false)}>
           <div style={{ fontFamily: "var(--cn-font)", fontSize: 13, fontWeight: 600 }}>
             📍 You are here
           </div>

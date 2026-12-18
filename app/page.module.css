@@ -362,6 +362,7 @@
   box-shadow: 0 -4px 24px rgba(0,0,0,0.12);
   /* Slim peek: handle + compact search trigger */
   height: 70px;
+  touch-action: none;
   transition: height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
   display: flex;
@@ -372,6 +373,7 @@
   /* Open: takes up ~65% of screen */
   height: calc(65vh - 52px - 60px);
   height: calc(65dvh - 52px - 60px);
+  touch-action: auto;
 }
 
 .sheetHandle {
@@ -383,6 +385,7 @@
   align-items: center;
   gap: 6px;
   border-bottom: 1px solid var(--cn-surface-high);
+  touch-action: none;
   -webkit-user-select: none;
   user-select: none;
 }
